@@ -7,7 +7,8 @@ struct Quote {
     var change: Double          // 涨跌额
     var changePercent: Double   // 涨跌幅（如 5.12 表示 +5.12%）
     var updateTime: String      // 原始时间字符串，仅用于显示
-    var extendedPrice: Double? = nil  // 盘前/盘后价（仅美股）
+    var extendedPrice: Double? = nil  // 盘前/盘后/夜盘价（仅美股）
+    var extendedUpdateTime: Date? = nil  // 盘外价成交时间（新浪 field[24]）
 
     var previousClose: Double { price - change }
 

@@ -17,7 +17,7 @@ final class DataService {
     }
 
     /// 解析新浪接口响应字符串（抽出供单元测试使用）
-    static func parseSinaResponse(_ body: String) -> [String: Quote] {
+    static func parseSinaResponse(_ body: String, now: Date = Date()) -> [String: Quote] {
         var result: [String: Quote] = [:]
         for line in body.components(separatedBy: ";\n") where line.contains("hq_str_") {
             guard let codeRange  = line.range(of: "hq_str_"),
@@ -37,7 +37,7 @@ final class DataService {
             if code.hasPrefix("sh") || code.hasPrefix("sz") || code.hasPrefix("bj") {
                 quote = parseAStock(code: code, params: params)
             } else if code.hasPrefix("usr_") {
-                quote = parseUSStock(code: code, params: params)
+                quote = parseUSStock(code: code, params: params, now: now)
             } else {
                 continue
             }
@@ -59,8 +59,8 @@ final class DataService {
                      changePercent: changePercent, updateTime: updateTime)
     }
 
-    // 美股字段: 0=名称, 1=现价, 2=涨跌%, 3=更新时间, 4=涨跌额, ..., 21=盘外价, 26=昨收
-    private static func parseUSStock(code: String, params: [String]) -> Quote? {
+    // 美股字段: 0=名称, 1=现价, 2=涨跌%, 3=更新时间, 4=涨跌额, ..., 21=盘外价, 24=盘外时间(如 "Dec 10 01:38AM EST"), 26=昨收
+    private static func parseUSStock(code: String, params: [String], now: Date) -> Quote? {
         guard params.count >= 27 else { return nil }
         let yestClose = Double(params[26]) ?? 0
         let rawPrice  = Double(params[1])  ?? 0
@@ -70,9 +70,40 @@ final class DataService {
         guard price > 0, yestClose > 0 else { return nil }
         let change        = price - yestClose
         let changePercent = change / yestClose * 100
+        let extTime = extPrice > 0 ? parseSinaUSExtendedTime(params[24], reference: now) : nil
         return Quote(code: code, name: params[0], price: price, change: change,
                      changePercent: changePercent, updateTime: params[3],
-                     extendedPrice: extPrice > 0 ? extPrice : nil)
+                     extendedPrice: extPrice > 0 ? extPrice : nil,
+                     extendedUpdateTime: extTime)
+    }
+
+    /// 解析新浪美股 field[24] 盘外成交时间（如 "Dec 10 01:38AM EST" / "Jul 15 09:20PM EDT"）。
+    /// 原文不带年份，取距 reference 最近的那一年（跨年时自动对齐）
+    static func parseSinaUSExtendedTime(_ raw: String, reference: Date = Date()) -> Date? {
+        let parts = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0.isWhitespace })
+        guard parts.count >= 4 else { return nil }
+        let tzToken = parts[3].uppercased()
+        let datePart = "\(parts[0]) \(parts[1]) \(parts[2])"
+        var nyCal = Calendar(identifier: .gregorian)
+        nyCal.timeZone = TimeZone(identifier: "America/New_York")!
+        let refYear = nyCal.component(.year, from: reference)
+
+        let tz: TimeZone
+        switch tzToken {
+        case "EST": tz = TimeZone(secondsFromGMT: -5 * 3600)!
+        case "EDT": tz = TimeZone(secondsFromGMT: -4 * 3600)!
+        default:    tz = nyCal.timeZone
+        }
+
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.timeZone = tz
+        fmt.dateFormat = "yyyy MMM d h:mma"
+
+        return [refYear - 1, refYear, refYear + 1]
+            .compactMap { fmt.date(from: "\($0) \(datePart)") }
+            .min(by: { abs($0.timeIntervalSince(reference)) < abs($1.timeIntervalSince(reference)) })
     }
 
     // MARK: - 腾讯证券（港股）

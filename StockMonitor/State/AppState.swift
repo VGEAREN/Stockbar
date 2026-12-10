@@ -228,11 +228,18 @@ final class AppState: ObservableObject {
             let rates     = await ratesResult
             let overnight = await overnightResult
 
-            // 夜盘时段：清除新浪的盘后旧价格，用夜盘实时价替换
+            // 夜盘时段：优先 Robinhood 实时夜盘价；拿不到时兜底使用新浪 field[21]（前提是 field[24] 成交时间在本次夜盘开盘之后，排除旧盘后价）
             var merged = s
             if isOvernight {
+                let sessionStart = OvernightService.sessionStart(for: Date())
                 for key in merged.keys where key.hasPrefix("usr_") {
-                    merged[key]?.extendedPrice = overnight[key]
+                    if let rh = overnight[key] {
+                        merged[key]?.extendedPrice = rh
+                    } else if let extTime = merged[key]?.extendedUpdateTime, extTime >= sessionStart {
+                        // 保留新浪本次夜盘的新鲜成交价
+                    } else {
+                        merged[key]?.extendedPrice = nil
+                    }
                 }
             }
 

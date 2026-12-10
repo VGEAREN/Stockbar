@@ -53,6 +53,30 @@ final class DataServiceTests: XCTestCase {
         XCTAssertEqual(q.price, 189.50, accuracy: 0.001)
     }
 
+    func test_parseSinaUSExtendedTime_estEdtAndYearRollover() {
+        let iso = ISO8601DateFormatter()
+        let decRef = iso.date(from: "2026-12-10T06:40:00Z")!
+        XCTAssertEqual(
+            DataService.parseSinaUSExtendedTime("Dec 10 01:38AM EST", reference: decRef),
+            iso.date(from: "2026-12-10T06:38:00Z")
+        )
+        XCTAssertEqual(
+            DataService.parseSinaUSExtendedTime("Dec 10 12:39AM EST", reference: decRef),
+            iso.date(from: "2026-12-10T05:39:00Z")
+        )
+        let summerRef = iso.date(from: "2026-07-16T01:30:00Z")!
+        XCTAssertEqual(
+            DataService.parseSinaUSExtendedTime("Jul 15 09:20PM EDT", reference: summerRef),
+            iso.date(from: "2026-07-16T01:20:00Z")
+        )
+        let newYearRef = iso.date(from: "2027-01-01T05:05:00Z")!
+        XCTAssertEqual(
+            DataService.parseSinaUSExtendedTime("Dec 31 11:50PM EST", reference: newYearRef),
+            iso.date(from: "2027-01-01T04:50:00Z")
+        )
+        XCTAssertNil(DataService.parseSinaUSExtendedTime("", reference: decRef))
+    }
+
     // MARK: - Tencent 港股
 
     func test_parseTencent_hkStock() throws {
