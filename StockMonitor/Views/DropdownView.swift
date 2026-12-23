@@ -87,10 +87,18 @@ struct DropdownView: View {
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity)
                         .padding()
-                } else if let stock = selectedStock {
-                    StockChartView(stock: stock, onClose: { selectedStock = nil })
                 } else {
-                    stockListView
+                    PreservingOverlayLayout(showingOverlay: selectedStock != nil) {
+                        stockListView
+                            .opacity(selectedStock == nil ? 1 : 0)
+                            .allowsHitTesting(selectedStock == nil)
+                            .accessibilityHidden(selectedStock != nil)
+
+                        if let stock = selectedStock {
+                            StockChartView(stock: stock, onClose: { selectedStock = nil })
+                        }
+                    }
+                    .clipped()
                 }
 
                 Divider()
@@ -101,5 +109,38 @@ struct DropdownView: View {
         .frame(width: 320)
         .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+/// 展示详情页（如分时图）时保持底层列表不被销毁、尺寸也不收缩，
+/// 从而保留 ScrollView 滚动位置和分组展开状态，同时容器高度贴合当前可见内容。
+struct PreservingOverlayLayout: Layout {
+    let showingOverlay: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        if showingOverlay, subviews.count >= 2 {
+            return subviews[1].sizeThatFits(proposal)
+        }
+        return subviews.first?.sizeThatFits(proposal) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let base = subviews.first else { return }
+        if showingOverlay, subviews.count >= 2 {
+            let baseSize = base.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            base.place(
+                at: CGPoint(x: bounds.maxX + 10_000, y: bounds.minY),
+                proposal: ProposedViewSize(baseSize)
+            )
+            subviews[1].place(
+                at: bounds.origin,
+                proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+            )
+        } else {
+            base.place(
+                at: bounds.origin,
+                proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+            )
+        }
     }
 }
