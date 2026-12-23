@@ -26,11 +26,14 @@ struct SettingsView: View {
                     inlineEditView(s)
                 } else {
                 // 标题栏
-                HStack {
+                HStack(spacing: 6) {
                     Button { showSettings = false } label: {
                         Image(systemName: "chevron.left")
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Text("设置").font(.headline)
+                    Spacer()
                 }
 
                 Divider()
@@ -50,7 +53,9 @@ struct SettingsView: View {
                         ForEach(appState.stocks) { s in
                             Text("\(s.name)  \(s.id)").tag(s.id)
                         }
-                    }.pickerStyle(.menu)
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
                 }
 
                 // 持仓股分组
@@ -59,7 +64,6 @@ struct SettingsView: View {
                         get: { appState.config.groupHoldings },
                         set: { appState.config.groupHoldings = $0 }
                     ))
-                    .padding(.leading, 8)
                 }
 
                 // 观察仓管理
@@ -73,7 +77,9 @@ struct SettingsView: View {
                         ForEach(appState.watchlists) { wl in
                             Text(wl.name).tag(wl.id)
                         }
-                    }.pickerStyle(.menu)
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
 
                     // 新建
                     HStack(spacing: 6) {
@@ -88,7 +94,6 @@ struct SettingsView: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     }
-                    .padding(.leading, 8)
 
                     // 列表（删除）
                     if !appState.watchlists.isEmpty {
@@ -123,7 +128,10 @@ struct SettingsView: View {
                         ForEach(SortRule.allCases, id: \.rawValue) { rule in
                             Text(rule.displayName).tag(rule)
                         }
-                    }.pickerStyle(.segmented)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
                 }
 
                 // 美股排序价格
@@ -135,7 +143,10 @@ struct SettingsView: View {
                         ForEach(USPriceMode.allCases, id: \.rawValue) { mode in
                             Text(mode.displayName).tag(mode)
                         }
-                    }.pickerStyle(.segmented)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
                 }
 
                 // 刷新间隔
@@ -147,7 +158,10 @@ struct SettingsView: View {
                         ForEach(AppSettings.validRefreshIntervals, id: \.self) { i in
                             Text("\(i) 秒").tag(i)
                         }
-                    }.pickerStyle(.segmented)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
                 }
 
                 // 涨跌颜色
@@ -161,14 +175,11 @@ struct SettingsView: View {
 
                 // 持仓汇总货币
                 section("持仓汇总货币") {
-                    Picker("", selection: Binding(
-                        get: { appState.displayCurrency },
-                        set: { appState.displayCurrency = $0 }
-                    )) {
+                    HStack(spacing: 6) {
                         ForEach(DisplayCurrency.allCases, id: \.rawValue) { c in
-                            Text(c.displayName).tag(c)
+                            currencyCard(c)
                         }
-                    }.pickerStyle(.segmented)
+                    }
                 }
 
                 // 到价提醒：通知权限 + 测试
@@ -259,11 +270,14 @@ struct SettingsView: View {
                 } // end else
             }
             .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.never)
+        // 宽度铺满父容器 DropdownView（320 - padding 12 = 308），避免子控件比 ScrollView 更宽时居中溢出裁切；
         // 高度与列表模式（ProfitSummary + stockListView maxHeight 520 + Toolbar 等）相当，
         // 避免切换 list↔settings 时 NSPanel 大小不一致导致下方空白。
-        .frame(width: 284, height: 620)
+        .frame(maxWidth: .infinity)
+        .frame(height: 620)
     }
 
     // MARK: - 排序辅助
@@ -314,6 +328,37 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
+    private func currencyCard(_ currency: DisplayCurrency) -> some View {
+        let selected = appState.displayCurrency == currency
+        let shortName: String = {
+            switch currency {
+            case .cny: return "人民币"
+            case .hkd: return "港币"
+            case .usd: return "美元"
+            case .krw: return "韩元"
+            }
+        }()
+        Button { appState.displayCurrency = currency } label: {
+            VStack(spacing: 2) {
+                Text(currency.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(selected ? .accentColor : .primary)
+                Text(shortName)
+                    .font(.caption2)
+                    .foregroundColor(selected ? .accentColor : .secondary)
+                    .lineLimit(1)
+            }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .background(selected ? Color.accentColor.opacity(0.15)
+                                  : Color(nsColor: .controlBackgroundColor))
+            .cornerRadius(6)
+            .overlay(RoundedRectangle(cornerRadius: 6)
+                .stroke(selected ? Color.accentColor : Color.clear, lineWidth: 1.5))
+        }.buttonStyle(.plain)
+    }
+
+    @ViewBuilder
     private func stockRow(_ stock: Stock) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
@@ -351,16 +396,19 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func inlineEditView(_ stock: Stock) -> some View {
-        VStack(spacing: 12) {
-            HStack {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
                 Button { editingStock = nil } label: {
                     Image(systemName: "chevron.left")
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("编辑 \(stock.name)").font(.headline)
                     Text(appState.activeWatchlistName)
                         .font(.caption).foregroundColor(.accentColor)
                 }
+                Spacer()
             }
             Divider()
             HStack {
